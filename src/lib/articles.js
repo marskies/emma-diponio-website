@@ -1,72 +1,128 @@
-import { PILLARS } from './site';
+import fs from 'node:fs';
+import path from 'node:path';
+import matter from 'gray-matter';
+import { PILLARS, SITE, EDITORIAL } from './site';
+import { renderMarkdown } from './markdown';
 
 // ---------------------------------------------------------------------------
-// ARTICLE + VIDEO DATA
+// ARTICLES
 //
-// One entry per video. The same entry drives the /watch card and the
-// /articles/<slug> page, so a video is added in exactly one place.
+// One Markdown file per article in /content/articles. The file name is the
+// URL: content/articles/what-a-calcium-score-tells-you.md is served at
+// /articles/what-a-calcium-score-tells-you. See content/README.md for every
+// field.
 //
-// `body` is an array of blocks. Write the article as the full text version of
-// the video, not a summary: it has to answer the query on its own, because
-// that is the only reason Google ranks it above the YouTube result.
+// PUBLISHING RULE (enforced here and by scripts/check-articles.mjs):
+// an article is live only when `status: published` AND `reviewedAt` is set,
+// meaning Emma has read and approved it. Everything else is a draft.
 //
-// NOTE ON CASE FILES: anything under the `cases` pillar must be de-identified
-// to the Safe Harbor standard before it goes in this file. No dates of
-// service, no ages over 89, no geography finer than state, no images that
-// carry burned-in DICOM headers. This file is public in the repo.
+// Drafts never reach the live site. They do appear on Vercel preview
+// deployments and in `npm run dev`, with a "Draft" banner and noindex, so
+// Emma can review them in place.
+//
+// NOTE ON CASE FILES: anything in the `cases` series must be de-identified to
+// the Safe Harbor standard before it goes in /content. No dates of service, no
+// ages over 89, no geography finer than state, no images that carry burned-in
+// DICOM headers. This repo is public.
+//
+// Server-only: this file reads the disk at build time. Never import it from a
+// 'use client' component; pass the data down as props instead.
 // ---------------------------------------------------------------------------
 
-/**
- * @typedef {Object} Article
- * @property {string} slug
- * @property {string} pillar        one of PILLARS[].slug
- * @property {string} title         the article H1 / <title>
- * @property {string} videoTitle    the YouTube title, if it differs
- * @property {string} description   meta description + OG description
- * @property {string} youtubeId
- * @property {string} publishedAt   ISO date
- * @property {string} [updatedAt]   ISO date
- * @property {string} [duration]    ISO 8601, e.g. 'PT8M32S'
- * @property {Array<{type:string, text?:string, items?:string[]}>} body
- * @property {Array<{q:string, a:string}>} faqs
- */
+const DIR = path.join(process.cwd(), 'content', 'articles');
 
-/** @type {Article[]} */
-export const ARTICLES = [
-  // Example shape, kept out of the live list until real content exists.
-  // Copy this block, fill it in, and remove `draft: true` to publish.
-  {
-    slug: 'example-what-a-coronary-calcium-score-actually-tells-you',
-    pillar: 'decoded',
-    draft: true,
-    title: 'What a Coronary Calcium Score Actually Tells You',
-    videoTitle: 'Coronary Calcium Score, Decoded',
-    description:
-      'A radiologist walks through what a coronary calcium score measures, what the number ranges mean, and the three things the score cannot tell you.',
-    youtubeId: '',
-    publishedAt: '2026-01-01',
-    duration: 'PT8M00S',
-    body: [
-      { type: 'p', text: 'Replace this with the full article text.' },
-    ],
-    faqs: [
-      {
-        q: 'Is a calcium score the same as a stress test?',
-        a: 'No. Replace this with the real answer.',
-      },
-    ],
-  },
-];
+export const SHOW_DRAFTS =
+  process.env.VERCEL_ENV === 'preview' ||
+  process.env.NODE_ENV === 'development' ||
+  process.env.SHOW_DRAFTS === '1';
 
+const toISO = (v) => {
+  if (!v) return null;
+  const d = v instanceof Date ? v : new Date(String(v));
+  return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
+};
+
+function load(file) {
+  const raw = fs.readFileSync(path.join(DIR, file), 'utf8');
+  const { data, content } = matter(raw);
+  const slug = file.replace(/\.md$/, '');
+  const { html, toc, words } = renderMarkdown(content, SITE.url);
+
+  const reviewedAt = toISO(data.reviewedAt);
+  const isLive = data.status === 'published' && Boolean(reviewedAt);
+
+  return {
+    slug,
+    title: data.title || slug,
+    seoTitle: data.seoTitle || null,
+    description: data.description || '',
+    pillar: data.series || null,
+    keywords: Array.isArray(data.keywords) ? data.keywords : [],
+    status: data.status || 'draft',
+    draft: !isLive,
+    publishedAt: toISO(data.publishedAt),
+    updatedAt: toISO(data.updatedAt),
+    reviewedAt,
+    reviewedBy: data.reviewedBy || EDITORIAL.reviewer.name,
+    image: data.image || null,
+    imageAlt: data.imageAlt || '',
+    imageCredit: data.imageCredit || null,
+    youtubeId: data.youtubeId || '',
+    videoTitle: data.videoTitle || null,
+    duration: data.duration || null,
+    deidentified: data.deidentified === true,
+    faqs: Array.isArray(data.faqs) ? data.faqs : [],
+    sources: Array.isArray(data.sources) ? data.sources : [],
+    html,
+    toc,
+    words,
+    readingMinutes: Math.max(1, Math.round(words / 230)),
+  };
+}
+
+let cache = null;
+function everything() {
+  if (cache) return cache;
+  const files = fs.existsSync(DIR)
+    ? fs.readdirSync(DIR).filter((f) => f.endsWith('.md') && !f.startsWith('_'))
+    : [];
+  cache = files.map(load);
+  return cache;
+}
+
+// Newest first. A draft with no publish date sorts to the top on previews.
+const byDate = (a, b) =>
+  String(b.publishedAt || '9999-12-31').localeCompare(String(a.publishedAt || '9999-12-31'));
+
+/** Articles visible in this build: live ones, plus drafts on previews. */
 export const getAllArticles = () =>
-  ARTICLES.filter((a) => !a.draft).sort(
-    (a, b) => new Date(b.publishedAt) - new Date(a.publishedAt)
-  );
+  everything().filter((a) => !a.draft || SHOW_DRAFTS).sort(byDate);
+
+/** Live articles only, regardless of environment (sitemap, feed). */
+export const getLiveArticles = () => everything().filter((a) => !a.draft).sort(byDate);
 
 export const getArticle = (slug) =>
-  ARTICLES.find((a) => a.slug === slug && !a.draft) || null;
+  getAllArticles().find((a) => a.slug === slug) || null;
 
 export const getArticlesByPillar = (pillarSlug) =>
   getAllArticles().filter((a) => a.pillar === pillarSlug);
 
+/** Articles that have a video, for /watch. */
+export const getVideoArticles = () => getAllArticles().filter((a) => a.youtubeId);
+
 export const pillarFor = (slug) => PILLARS.find((p) => p.slug === slug) || null;
+
+/** Series that have at least one visible article. */
+export const getActivePillars = () =>
+  PILLARS.filter((p) => getAllArticles().some((a) => a.pillar === p.slug));
+
+/** Up to `n` other articles: same series first, then the newest. */
+export function getRelated(article, n = 3) {
+  const others = getAllArticles().filter((a) => a.slug !== article.slug);
+  const same = others.filter((a) => a.pillar === article.pillar);
+  const rest = others.filter((a) => a.pillar !== article.pillar);
+  return [...same, ...rest].slice(0, n);
+}
+
+/** What /watch and the nav need to know: is there any video yet? */
+export const hasVideos = () => getVideoArticles().length > 0;

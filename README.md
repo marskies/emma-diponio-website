@@ -14,11 +14,32 @@ npm run build   # runs the config gate first
 | --- | --- | --- |
 | `/` | Homepage | Live |
 | `/for-clinics` | B2B imaging consulting | Live |
-| `/watch` | Video hub, filterable by series | Live, awaiting content |
-| `/articles/[slug]` | Written version of each video | Live, awaiting content |
+| `/articles` | Blog home: newest first, links to each series | Live when the first article is |
+| `/articles/series/[series]` | One hub page per series that has articles | Live |
+| `/articles/[slug]` | One article (from `content/articles/<slug>.md`) | Live |
+| `/articles/feed.xml` | RSS feed of live articles | Live |
+| `/watch` | Video hub. Hidden from the nav until an article has a `youtubeId` | Awaiting videos |
 | `/start` | Paid second-opinion review | **Gated**, noindex |
 | `/secure-upload` | HIPAA intake boundary | **Gated**, noindex |
 | `/go/[pillar]` | Tracked redirect | Live — see `docs/TRACKED-LINKS.md` |
+
+## Articles
+
+How to write and publish one: `content/README.md`.
+
+- One Markdown file per article in `content/articles/`. The file name is the URL.
+- **Nothing goes live without Emma's review.** `npm run build` fails if an article is
+  `status: published` without `reviewedAt`, has no sources, cites a source that
+  does not exist, or is a Case Files article without `deidentified: true`
+  (`scripts/check-articles.mjs`).
+- Drafts appear on Vercel **preview** deployments (red "Draft" banner, noindex) so
+  Emma can review them in place. They never appear in production, the sitemap
+  or the feed.
+- Every article gets a cover drawn from its series and a share image made at
+  build time from its title (`src/lib/ogImage.jsx`, fonts in `assets/fonts`,
+  SIL Open Font License). No photo needed.
+- Each article page carries a MedicalWebPage + BlogPosting + BreadcrumbList +
+  FAQPage graph with Emma as author and reviewer (`src/lib/schema.jsx`).
 
 ## Everything Emma has to supply
 

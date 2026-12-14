@@ -3,7 +3,7 @@ import Disclaimer from '@/components/Disclaimer';
 import WatchGrid from './WatchGrid';
 import { P, F } from '@/lib/brand';
 import { PILLARS } from '@/lib/site';
-import { getAllArticles } from '@/lib/articles';
+import { getVideoArticles } from '@/lib/articles';
 
 export const metadata = {
   title: 'Watch',
@@ -19,7 +19,7 @@ export const metadata = {
 };
 
 export default function Watch() {
-  const articles = getAllArticles();
+  const articles = getVideoArticles();
 
   return (
     <PageShell>

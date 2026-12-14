@@ -3,14 +3,18 @@ import Link from 'next/link';
 import PageShell from '@/components/PageShell';
 import Disclaimer from '@/components/Disclaimer';
 import VideoEmbed from '@/components/VideoEmbed';
-import { JsonLd, videoObjectSchema, faqPageSchema } from '@/lib/schema';
+import Breadcrumbs from '@/components/Breadcrumbs';
+import AuthorBox from '@/components/AuthorBox';
+import ArticleCard, { formatDate } from '@/components/ArticleCard';
+import { JsonLd, articleGraph } from '@/lib/schema';
 import { P, F } from '@/lib/brand';
-import { SITE } from '@/lib/site';
-import { getAllArticles, getArticle, pillarFor } from '@/lib/articles';
+import { SITE, EDITORIAL } from '@/lib/site';
+import { getAllArticles, getArticle, getRelated, pillarFor } from '@/lib/articles';
 
-// Statically generated at build time. This is the whole point of the Next
-// migration: the article body is in the HTML the crawler receives, and the
-// per-page OG tags are real instead of inherited from the homepage.
+// Statically generated at build time: the full article is in the HTML the
+// crawler receives, with real per-page titles, descriptions and share images.
+export const dynamicParams = false;
+
 export function generateStaticParams() {
   return getAllArticles().map((a) => ({ slug: a.slug }));
 }
@@ -18,59 +22,41 @@ export function generateStaticParams() {
 export function generateMetadata({ params }) {
   const article = getArticle(params.slug);
   if (!article) return {};
-  const url = `${SITE.url}/articles/${article.slug}`;
-  const image = article.youtubeId
-    ? `https://i.ytimg.com/vi/${article.youtubeId}/maxresdefault.jpg`
-    : '/emma-headshot.jpg';
+  const pillar = pillarFor(article.pillar);
+  const path = `/articles/${article.slug}`;
+  const modified = article.updatedAt || article.reviewedAt || article.publishedAt;
 
   return {
-    title: article.title,
+    title: article.seoTitle || article.title,
     description: article.description,
-    alternates: { canonical: `/articles/${article.slug}` },
+    keywords: article.keywords.length ? article.keywords : undefined,
+    alternates: {
+      canonical: path,
+      types: { 'application/rss+xml': [{ url: '/articles/feed.xml', title: `${SITE.name}: ${EDITORIAL.blogName}` }] },
+    },
+    // Drafts only exist on previews, and must never be indexed.
+    robots: article.draft
+      ? { index: false, follow: false }
+      : { index: true, follow: true, 'max-image-preview': 'large', 'max-snippet': -1 },
+    authors: [{ name: EDITORIAL.reviewer.name, url: EDITORIAL.reviewer.url }],
     openGraph: {
       type: 'article',
-      title: article.title,
+      title: article.seoTitle || article.title,
       description: article.description,
-      url,
-      publishedTime: article.publishedAt,
-      modifiedTime: article.updatedAt || article.publishedAt,
-      images: [{ url: image, alt: article.title }],
+      url: path,
+      siteName: SITE.name,
+      publishedTime: article.publishedAt || undefined,
+      modifiedTime: modified || undefined,
+      authors: [EDITORIAL.reviewer.name],
+      section: pillar ? pillar.name : undefined,
+      tags: article.keywords.length ? article.keywords : undefined,
     },
     twitter: {
       card: 'summary_large_image',
-      title: article.title,
+      title: article.seoTitle || article.title,
       description: article.description,
-      images: [image],
     },
   };
-}
-
-function Block({ block }) {
-  switch (block.type) {
-    case 'h2':
-      return <h2 className="h2" style={{ fontFamily: F.d, color: P.navy, margin: '40px 0 14px' }}>{block.text}</h2>;
-    case 'h3':
-      return <h3 className="h3" style={{ fontFamily: F.d, color: P.navy, margin: '28px 0 10px' }}>{block.text}</h3>;
-    case 'ul':
-      return (
-        <ul style={{ listStyle: 'none', display: 'grid', gap: '10px', padding: 0, margin: '0 0 18px' }}>
-          {(block.items || []).map((it) => (
-            <li key={it} style={{ display: 'flex', gap: '10px' }}>
-              <span aria-hidden="true" style={{ color: P.gold, flexShrink: 0 }}>—</span>
-              <span className="body" style={{ color: P.mid }}>{it}</span>
-            </li>
-          ))}
-        </ul>
-      );
-    case 'callout':
-      return (
-        <p className="body" style={{ color: P.navy, background: 'rgba(196,162,101,0.08)', borderLeft: `2px solid ${P.gold}`, padding: '16px 18px', margin: '0 0 18px' }}>
-          {block.text}
-        </p>
-      );
-    default:
-      return <p className="body" style={{ color: P.mid, margin: '0 0 18px' }}>{block.text}</p>;
-  }
 }
 
 export default function ArticlePage({ params }) {
@@ -78,51 +64,107 @@ export default function ArticlePage({ params }) {
   if (!article) notFound();
 
   const pillar = pillarFor(article.pillar);
-  const faqSchema = faqPageSchema(article.faqs);
+  const related = getRelated(article, 3);
+  const crumbs = [
+    { name: 'Home', href: '/' },
+    { name: EDITORIAL.blogName, href: '/articles' },
+    ...(pillar ? [{ name: pillar.name, href: `/articles/series/${pillar.slug}` }] : []),
+    { name: article.title, href: `/articles/${article.slug}` },
+  ];
+  const imageUrl = article.image
+    ? (article.image.startsWith('http') ? article.image : `${SITE.url}${article.image}`)
+    : `${SITE.url}/articles/${article.slug}/opengraph-image`;
+  const updated = article.updatedAt && article.updatedAt !== article.publishedAt ? article.updatedAt : null;
+
+  // If the article opens with a callout (the one-paragraph answer), show it
+  // before the table of contents: readers get the answer first, and it is the
+  // passage Google is most likely to lift into a featured snippet.
+  const leadMatch = article.html.match(/^\s*<aside class="callout">[\s\S]*?<\/aside>\n?/);
+  const leadHtml = leadMatch ? leadMatch[0] : '';
+  const bodyHtml = leadMatch ? article.html.slice(leadMatch[0].length) : article.html;
 
   return (
     <PageShell>
-      <JsonLd data={videoObjectSchema(article)} />
-      {faqSchema && <JsonLd data={faqSchema} />}
+      <JsonLd data={articleGraph(article, { pillarName: pillar?.name, crumbs, imageUrl })} />
 
-      <article className="section-sm" style={{ background: P.cream }}>
+      {article.draft && (
+        <div role="status" className="draft-banner">
+          Draft. Not yet medically reviewed. Only visible on previews, never on the live site.
+        </div>
+      )}
+
+      <article className="section-sm" style={{ background: P.cream, paddingTop: '28px' }}>
         <div className="wrap" style={{ maxWidth: '780px' }}>
-          <p style={{ fontFamily: F.b, fontSize: '11px', letterSpacing: '3px', textTransform: 'uppercase', color: P.gold, marginBottom: '12px' }}>
-            <Link href="/watch" style={{ textDecoration: 'none', color: 'inherit' }}>
-              {pillar ? pillar.name : 'Watch'}
-            </Link>
-          </p>
+          <Breadcrumbs items={crumbs} />
 
-          <h1 className="h1" style={{ fontFamily: F.d, color: P.navy, margin: '0 0 14px', fontSize: 'clamp(26px, 4.6vw, 40px)' }}>
-            {article.title}
-          </h1>
-
-          <p className="body" style={{ color: P.mid, margin: '0 0 8px' }}>{article.description}</p>
-          <p className="small" style={{ color: P.light, margin: '0 0 28px' }}>
-            Dr. Emma DiPonio, MD
-            {article.publishedAt && (
-              <>
-                {' · '}
-                <time dateTime={article.publishedAt}>
-                  {new Date(article.publishedAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}
-                </time>
-              </>
+          <header style={{ margin: '22px 0 28px' }}>
+            {pillar && (
+              <p style={{ fontFamily: F.b, fontSize: '11px', letterSpacing: '3px', textTransform: 'uppercase', color: P.gold, margin: '0 0 12px' }}>
+                <Link href={`/articles/series/${pillar.slug}`} style={{ textDecoration: 'none', color: 'inherit' }}>
+                  {pillar.name}
+                </Link>
+              </p>
             )}
-          </p>
 
-          <VideoEmbed youtubeId={article.youtubeId} title={article.videoTitle || article.title} />
+            <h1 className="h1" style={{ fontFamily: F.d, color: P.navy, margin: '0 0 14px', fontSize: 'clamp(28px, 4.6vw, 42px)' }}>
+              {article.title}
+            </h1>
 
-          <div style={{ marginTop: '36px' }}>
-            {(article.body || []).map((block, i) => <Block key={i} block={block} />)}
-          </div>
+            <p className="article-dek">{article.description}</p>
 
-          {article.faqs?.length > 0 && (
-            <section style={{ marginTop: '44px' }}>
-              <h2 className="h2" style={{ fontFamily: F.d, color: P.navy, margin: '0 0 20px' }}>Common questions</h2>
+            <p className="article-byline">
+              <span>
+                By <Link href={EDITORIAL.reviewer.url}>{EDITORIAL.reviewer.name}</Link>
+              </span>
+              {article.reviewedAt && (
+                <span>Medically reviewed <time dateTime={article.reviewedAt}>{formatDate(article.reviewedAt)}</time></span>
+              )}
+              {article.publishedAt && (
+                <span>Published <time dateTime={article.publishedAt}>{formatDate(article.publishedAt)}</time></span>
+              )}
+              {updated && <span>Updated <time dateTime={updated}>{formatDate(updated)}</time></span>}
+              <span>{article.readingMinutes} min read</span>
+            </p>
+          </header>
+
+          {article.image && (
+            <figure style={{ margin: '0 0 32px' }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={article.image} alt={article.imageAlt || ''} fetchPriority="high" style={{ width: '100%', borderRadius: '4px' }} />
+              {article.imageCredit && <figcaption className="small" style={{ color: P.light, marginTop: '8px' }}>{article.imageCredit}</figcaption>}
+            </figure>
+          )}
+
+          {article.youtubeId && (
+            <div style={{ margin: '0 0 32px' }}>
+              <VideoEmbed youtubeId={article.youtubeId} title={article.videoTitle || article.title} />
+            </div>
+          )}
+
+          {leadHtml && <div className="prose" style={{ marginBottom: '32px' }} dangerouslySetInnerHTML={{ __html: leadHtml }} />}
+
+          {article.toc.length >= 3 && (
+            <nav aria-label="In this article" className="toc">
+              <p className="toc__label">In this article</p>
+              <ol>
+                {article.toc.map((h) => (
+                  <li key={h.id}><a href={`#${h.id}`}>{h.text}</a></li>
+                ))}
+              </ol>
+            </nav>
+          )}
+
+          <div className="prose" dangerouslySetInnerHTML={{ __html: bodyHtml }} />
+
+          {article.faqs.length > 0 && (
+            <section aria-labelledby="faq" style={{ marginTop: '48px' }}>
+              <h2 id="faq" className="h2" style={{ fontFamily: F.d, color: P.navy, margin: '0 0 20px', fontSize: 'clamp(22px, 3.4vw, 30px)' }}>
+                Common questions
+              </h2>
               <div style={{ display: 'grid', gap: '2px' }}>
                 {article.faqs.map((f) => (
-                  <details key={f.q} style={{ background: P.white, border: '1px solid rgba(27,42,74,0.05)', borderRadius: '4px', padding: '16px 18px' }}>
-                    <summary style={{ fontFamily: F.d, fontSize: '16px', fontWeight: 500, color: P.navy, cursor: 'pointer' }}>{f.q}</summary>
+                  <details key={f.q} className="faq">
+                    <summary>{f.q}</summary>
                     <p className="body" style={{ color: P.mid, margin: '12px 0 0' }}>{f.a}</p>
                   </details>
                 ))}
@@ -130,13 +172,51 @@ export default function ArticlePage({ params }) {
             </section>
           )}
 
-          <Disclaimer />
+          {article.sources.length > 0 && (
+            <section aria-labelledby="sources" className="sources">
+              <h2 id="sources">Sources</h2>
+              <ol>
+                {article.sources.map((s, i) => (
+                  <li key={s.url || s.title} id={`source-${i + 1}`}>
+                    {s.authors && <>{s.authors}. </>}
+                    {s.url ? (
+                      <a href={s.url} target="_blank" rel="noopener">{s.title}</a>
+                    ) : (
+                      s.title
+                    )}
+                    {s.publisher && <>. <em>{s.publisher}</em></>}
+                    {s.year && <>. {s.year}</>}
+                    {s.detail && <>;{s.detail}</>}
+                    .
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
 
-          <p className="small" style={{ color: P.light }}>
-            <Link href="/watch" style={{ color: P.gold, textDecoration: 'none' }}>← All videos</Link>
-          </p>
+          <AuthorBox reviewedAt={article.reviewedAt} />
+
+          <Disclaimer />
         </div>
       </article>
+
+      {related.length > 0 && (
+        <section aria-labelledby="keep-reading" className="section-sm" style={{ background: P.ivory, paddingTop: '48px' }}>
+          <div className="wrap">
+            <h2 id="keep-reading" className="h2" style={{ fontFamily: F.d, color: P.navy, margin: '0 0 24px', fontSize: 'clamp(22px, 3.4vw, 30px)' }}>
+              Keep reading
+            </h2>
+            <div className="article-grid">
+              {related.map((a) => (
+                <ArticleCard key={a.slug} article={a} pillar={pillarFor(a.pillar)} />
+              ))}
+            </div>
+            <p className="small" style={{ marginTop: '28px' }}>
+              <Link href="/articles" style={{ color: P.gold, textDecoration: 'none' }}>All articles →</Link>
+            </p>
+          </div>
+        </section>
+      )}
     </PageShell>
   );
 }

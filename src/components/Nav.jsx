@@ -7,7 +7,7 @@ import { REVIEW_OFFER } from '@/lib/site';
 
 // `transparentUntilScroll` is for the homepage, which sits over a dark hero.
 // Inner pages get the solid treatment from the first paint.
-export default function Nav({ transparentUntilScroll = false }) {
+export default function Nav({ transparentUntilScroll = false, showArticles = false, showWatch = false }) {
   const [scrolled, setScrolled] = useState(!transparentUntilScroll);
 
   useEffect(() => {
@@ -20,7 +20,8 @@ export default function Nav({ transparentUntilScroll = false }) {
 
   const links = [
     { label: 'About', href: '/#about', secondary: true },
-    { label: 'Watch', href: '/watch' },
+    ...(showArticles ? [{ label: 'Articles', href: '/articles' }] : []),
+    ...(showWatch ? [{ label: 'Watch', href: '/watch' }] : []),
     { label: 'For Clinics', href: '/for-clinics' },
     ...(REVIEW_OFFER.live ? [{ label: 'Imaging Review', href: '/start' }] : []),
     { label: 'Contact', href: '/#contact' },
