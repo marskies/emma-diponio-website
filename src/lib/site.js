@@ -67,23 +67,54 @@ export const PILLARS = [
     slug: 'verdict',
     name: 'The Verdict',
     blurb: 'Where the evidence actually lands on a popular longevity claim.',
+    seoTitle: 'The Verdict: What the Evidence Says About Longevity Claims',
+    intro: 'Popular longevity claims, from supplements to full-body scans, checked against the published research: what holds up, what does not, and what is still unknown.',
   },
   {
     slug: 'decoded',
     name: 'Decoded',
     blurb: 'Plain-language explanations of what a scan, a marker, or a study means.',
+    seoTitle: 'Decoded: Scans, Lab Markers and Studies Explained',
+    intro: 'Plain-language explanations of the tests and numbers people are handed, what they measure, what the ranges mean, and what they cannot tell you.',
   },
   {
     slug: 'scans',
     name: 'What Your Scan Knows',
     blurb: 'The findings hiding in imaging most people never have explained to them.',
+    seoTitle: 'What Your Scan Knows: Imaging Findings Explained',
+    intro: 'The findings that show up on CT, MRI and ultrasound reports, often by accident, explained by a radiologist: what they are, how common they are, and when they matter.',
   },
   {
     slug: 'cases',
     name: 'Case Files',
     blurb: 'De-identified teaching cases and what changed the read.',
+    seoTitle: 'Case Files: Radiology Teaching Cases',
+    intro: 'De-identified teaching cases that show how a radiologist reads an image, and what changed the read.',
   },
 ];
+
+// --- ARTICLES (the blog) ---------------------------------------------------
+// Who stands behind the articles. Shown under every article and in its
+// structured data, so it has to be exactly true.
+//
+// EMMA-REVIEW: the bio says "board-certified diagnostic radiologist" because
+// the American Board of Radiology is her ABMS board. The homepage's "triple
+// board-certified" counts A4M and the ARDMS RPVI credential as boards; many
+// state medical boards only allow "board certified" for ABMS/AOA boards.
+// Do not copy "triple" into article pages until Emma confirms it is allowed.
+export const EDITORIAL = {
+  blogName: 'Articles',
+  blogTagline: 'Imaging and longevity medicine, explained by a radiologist.',
+  blogLede:
+    'What a scan, a marker or a study actually means, where the evidence lands on popular longevity claims, and the findings most people never have explained to them. Every article is written from published research and medically reviewed by Dr. Emma DiPonio, MD.',
+  reviewer: {
+    name: 'Dr. Emma DiPonio, MD',
+    url: '/#about',
+    jobTitle: 'Diagnostic Radiologist',
+  },
+  authorBio:
+    'Dr. Emma DiPonio, MD is a board-certified diagnostic radiologist (American Board of Radiology) and longevity medicine physician. She trained at the University of Michigan Medical School and reads CT, MRI and ultrasound, with a focus on preventive imaging and venous and lymphatic disease.',
+};
 
 // --- TRACKED LINKS ---------------------------------------------------------
 // /go/<pillar> appends UTMs and redirects. Destinations are whitelisted here:

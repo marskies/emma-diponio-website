@@ -1,15 +1,17 @@
 import Nav from '@/components/Nav';
 import Footer from '@/components/Footer';
 import { P, F } from '@/lib/brand';
+import { getAllArticles, hasVideos } from '@/lib/articles';
 
 // Shell for inner pages. Solid nav from first paint, since these pages do not
 // open on a dark hero.
 export default function PageShell({ children }) {
+  const flags = { showArticles: getAllArticles().length > 0, showWatch: hasVideos() };
   return (
     <div style={{ fontFamily: F.b, color: P.dark, background: P.cream, minHeight: '100vh' }}>
-      <Nav />
+      <Nav {...flags} />
       <main style={{ paddingTop: '72px' }}>{children}</main>
-      <Footer />
+      <Footer {...flags} />
     </div>
   );
 }

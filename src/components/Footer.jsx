@@ -5,7 +5,7 @@ import { CONTACT, REVIEW_OFFER, needsEmma } from '@/lib/site';
 // Lifespan Edge has been removed from this footer. Do not re-add it.
 // Location line is intentionally absent: she practices remotely now, and a
 // city line implies a physical practice she no longer has.
-export default function Footer() {
+export default function Footer({ showArticles = false, showWatch = false }) {
   const external = [
     { name: 'LinkedIn', url: CONTACT.linkedin },
     { name: 'Instagram', url: CONTACT.instagram },
@@ -14,7 +14,8 @@ export default function Footer() {
   ];
 
   const internal = [
-    { name: 'Watch', href: '/watch' },
+    ...(showArticles ? [{ name: 'Articles', href: '/articles' }] : []),
+    ...(showWatch ? [{ name: 'Watch', href: '/watch' }] : []),
     { name: 'For Clinics', href: '/for-clinics' },
     ...(REVIEW_OFFER.live ? [{ name: 'Imaging Review', href: '/start' }] : []),
   ];
